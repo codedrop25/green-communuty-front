@@ -60,3 +60,43 @@ test("login and logout wait for an in-flight session mutation", async () => {
   await Promise.all([pending, login, logout]);
   assert.deepEqual(order, ["refresh", "login", "logout"]);
 });
+
+test("withdrawal refreshes an expired session within its lock without deadlocking", { timeout: 2000 }, async () => {
+  const calls: string[] = [];
+  let refreshed = false;
+  mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+    calls.push(String(url));
+    if (String(url).endsWith("auth/refresh")) {
+      refreshed = true;
+      return Response.json({ expires_in: 1800 });
+    }
+    if (String(url).endsWith("withdraw")) {
+      assert.equal(init?.method, "PATCH");
+      assert.deepEqual(JSON.parse(String(init?.body)), { user_withdrawal_reason: "이용 빈도가 낮아요" });
+    }
+    return Response.json(refreshed ? { message: "로그아웃되었습니다." } : {}, { status: refreshed ? 200 : 401 });
+  });
+  await authApi.withdraw(" 이용 빈도가 낮아요 ");
+  assert.deepEqual(calls, ["/api/backend/users/me/withdraw", "/api/backend/users/me", "/api/backend/auth/refresh", "/api/backend/users/me/withdraw"]);
+});
+
+test("withdrawal waits for cookie mutations and rejects invalid reasons before sending", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const pending = withSessionLock(() => gate);
+  const upstream = mock.method(globalThis, "fetch", async () => Response.json({ message: "done" }));
+  await assert.rejects(authApi.withdraw("  "));
+  await assert.rejects(authApi.withdraw("가".repeat(256)));
+  const withdrawal = authApi.withdraw("탈퇴합니다");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(upstream.mock.callCount(), 0);
+  release();
+  await Promise.all([pending, withdrawal]);
+  assert.equal(upstream.mock.callCount(), 1);
+});
+
+test("withdrawal failures are not retried as successful logout", async () => {
+  const upstream = mock.method(globalThis, "fetch", async () => Response.json({ message: "회원 탈퇴 처리 중 오류가 발생했습니다." }, { status: 500 }));
+  await assert.rejects(authApi.withdraw("탈퇴합니다"), (error: unknown) => error instanceof ApiError && error.status === 500);
+  assert.equal(upstream.mock.callCount(), 1);
+});

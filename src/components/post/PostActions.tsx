@@ -5,15 +5,18 @@ import { ChevronUp, Link as LinkIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { communityApi } from "@/lib/api/community";
 import { errorMessage } from "@/lib/api/client";
+import { ReportButton } from "./ReportButton";
 
 export function PostActions({
   postId,
   initialLikeCount,
   initialLiked,
+  canReport,
 }: {
   postId: number;
   initialLikeCount: number;
   initialLiked: boolean;
+  canReport: boolean;
 }) {
   const [liked, setLiked] = useState(initialLiked);
   const [count, setCount] = useState(initialLikeCount);
@@ -68,6 +71,7 @@ export function PostActions({
           <LinkIcon className="size-4" />
           {copied ? "복사됨" : "링크 복사"}
         </button>
+        {canReport && <ReportButton target={{ type: "POST", postId }} />}
       </div>
       {error && (
         <p role="alert" className="mt-3 text-sm text-danger">

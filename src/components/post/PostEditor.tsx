@@ -1,54 +1,29 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/common/Button";
 import { FieldLabel, Input, Textarea } from "@/components/common/FormControls";
-import { communityApi } from "@/lib/api/community";
-import { errorMessage } from "@/lib/api/client";
+import { usePostEditor } from "@/hooks/usePostEditor";
+import { ImageAttachments } from "./ImageAttachments";
 import type { PostDetailData } from "@/types";
 
 export function PostEditor({
   post,
   onSaved,
   onCancel,
+  canUpload = true,
 }: {
   post?: PostDetailData;
   onSaved?: () => void;
   onCancel?: () => void;
+  canUpload?: boolean;
 }) {
-  const router = useRouter();
-  const [title, setTitle] = useState(post?.title ?? "");
-  const [content, setContent] = useState(post?.content.join("\n\n") ?? "");
+  const editor = usePostEditor(post, onSaved, onCancel);
+  const { title, setTitle, content, setContent, pending, error, savedId, uploads } = editor;
   const [mode, setMode] = useState<"write" | "preview">("write");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setError("");
-    if (!title.trim() || !content.trim()) {
-      setError("제목과 본문을 입력해주세요.");
-      return;
-    }
-    setPending(true);
-    try {
-      if (post) {
-        await communityApi.update(post.id, title.trim(), content.trim());
-        onSaved?.();
-      } else {
-        const created = await communityApi.create(title.trim(), content.trim());
-        router.replace(`/community/all/${created.id}`);
-      }
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally {
-      setPending(false);
-    }
-  }
   return (
-    <form className="mt-6 space-y-5" onSubmit={submit}>
-      <fieldset disabled={pending} className="space-y-5">
+    <form className="mt-6 space-y-5" onSubmit={(event) => { event.preventDefault(); void editor.submit(); }}>
+      <fieldset disabled={pending || savedId !== null} className="space-y-5">
         <div>
           <div className="flex justify-between">
             <FieldLabel htmlFor="post-title">제목</FieldLabel>
@@ -91,33 +66,25 @@ export function PostEditor({
               {content || "미리 볼 내용이 없어요."}
             </div>
           )}
-          <p className="mt-2 text-xs text-fg-muted">
-            이미지는 게시글을 저장한 뒤 상세 화면에서 첨부할 수 있어요.
-          </p>
         </div>
       </fieldset>
+      {savedId !== null && !pending && (
+        <p role="status" className="rounded-md border border-border bg-surface-subtle px-4 py-3 text-sm leading-6 text-fg-secondary">
+          게시글은 저장되었습니다. 남은 사진만 다시 업로드할 수 있어요. 저장된 글로 이동하면 아직 업로드하지 않은 사진 선택은 사라집니다.
+        </p>
+      )}
+      {canUpload && <ImageAttachments uploads={uploads} disabled={pending} />}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
       <div className="flex justify-end gap-2 border-t border-border pt-5">
-        {onCancel ? (
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={pending}
-            onClick={onCancel}
-          >
-            취소
-          </Button>
-        ) : (
-          <Link href="/community/all" className="px-3 py-1.5 text-sm">
-            취소
-          </Link>
-        )}
+        <Button type="button" variant="ghost" disabled={pending} onClick={editor.leave}>
+          {savedId !== null ? "저장된 글 보기" : "취소"}
+        </Button>
         <Button type="submit" variant="brand" loading={pending}>
-          {post ? "수정 저장" : "게시하기"}
+          {savedId !== null ? (uploads.remaining ? "남은 사진 업로드" : "완료") : post ? "수정 저장" : "게시하기"}
         </Button>
       </div>
     </form>

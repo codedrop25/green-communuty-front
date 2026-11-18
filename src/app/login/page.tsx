@@ -2,7 +2,8 @@ import { AuthForm } from "@/components/auth/AuthForm";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; withdrawn?: string }>;
 }) {
-  return <AuthForm next={(await searchParams).next} />;
+  const params = await searchParams;
+  return <AuthForm next={typeof params.next === "string" ? params.next : undefined} withdrawn={params.withdrawn === "1"} />;
 }

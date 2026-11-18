@@ -8,13 +8,16 @@ import { FieldLabel, Input } from "@/components/common/FormControls";
 import { useAuth } from "@/contexts/AuthContext";
 import { authApi } from "@/lib/api/auth";
 import { errorMessage } from "@/lib/api/client";
+import { loginDestination } from "@/lib/utils/navigation";
 
 export function AuthForm({
   signup = false,
   next = "/community/all",
+  withdrawn = false,
 }: {
   signup?: boolean;
   next?: string;
+  withdrawn?: boolean;
 }) {
   const { login, loading } = useAuth();
   const router = useRouter();
@@ -25,10 +28,7 @@ export function AuthForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [registered, setRegistered] = useState(false);
-  const destination =
-    next.startsWith("/community/") && !next.includes("\\")
-      ? next
-      : "/community/all";
+  const destination = loginDestination(next);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (pending || loading) return;
@@ -65,6 +65,11 @@ export function AuthForm({
         이웃과 초록빛 일상을 나눠보세요.
       </p>
       <form onSubmit={submit} className="mt-8 space-y-5">
+        {withdrawn && (
+          <p role="status" className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-fg-body">
+            회원탈퇴가 완료되었어요. 이용해주셔서 감사합니다.
+          </p>
+        )}
         {signup && (
           <div>
             <FieldLabel htmlFor="nickname">닉네임</FieldLabel>

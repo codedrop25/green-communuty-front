@@ -22,28 +22,27 @@ export function withSessionLock<T>(action: () => Promise<T>): Promise<T> {
   return result;
 }
 
+async function refreshSessionUnlocked() {
+  // A different tab may already have refreshed the shared HttpOnly cookie.
+  const probe = await fetch("/api/backend/users/me", { cache: "no-store" });
+  if (probe.ok) return true;
+  if (probe.status !== 401)
+    throw new ApiError(
+      "로그인 상태를 확인하지 못했습니다. 다시 시도해주세요.",
+      probe.status,
+    );
+  const response = await fetch("/api/backend/auth/refresh", { method: "POST" });
+  if (response.ok) return true;
+  if (response.status === 401) return false;
+  throw new ApiError(
+    "로그인 상태를 갱신하지 못했습니다. 다시 시도해주세요.",
+    response.status,
+  );
+}
+
 async function refreshSession() {
   if (!refreshing) {
-    const refresh = async () => {
-      // A different tab may already have refreshed the shared HttpOnly cookie.
-      const probe = await fetch("/api/backend/users/me", { cache: "no-store" });
-      if (probe.ok) return true;
-      if (probe.status !== 401)
-        throw new ApiError(
-          "로그인 상태를 확인하지 못했습니다. 다시 시도해주세요.",
-          probe.status,
-        );
-      const response = await fetch("/api/backend/auth/refresh", {
-        method: "POST",
-      });
-      if (response.ok) return true;
-      if (response.status === 401) return false;
-      throw new ApiError(
-        "로그인 상태를 갱신하지 못했습니다. 다시 시도해주세요.",
-        response.status,
-      );
-    };
-    refreshing = withSessionLock(refresh).finally(() => {
+    refreshing = withSessionLock(refreshSessionUnlocked).finally(() => {
       refreshing = null;
     });
   }
@@ -53,6 +52,20 @@ async function refreshSession() {
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
+): Promise<T> {
+  return request<T>(path, init, refreshSession);
+}
+
+// Withdrawal changes cookies and may need a refresh. Keep both inside one lock
+// without trying to acquire that same lock again on an expired access token.
+export function sessionRequest<T>(path: string, init: RequestInit): Promise<T> {
+  return withSessionLock(() => request<T>(path, init, refreshSessionUnlocked));
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit,
+  refresh: () => Promise<boolean>,
 ): Promise<T> {
   const send = () =>
     fetch(`/api/backend${path}`, {
@@ -66,7 +79,7 @@ export async function apiRequest<T>(
     if (
       response.status === 401 &&
       !path.startsWith("/auth/") &&
-      (await refreshSession())
+      (await refresh())
     )
       response = await send();
   } catch (error) {
@@ -77,15 +90,17 @@ export async function apiRequest<T>(
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as {
       message?: string;
-      detail?: { field: string; message: string }[];
+      detail?: string | { field: string; message: string }[];
     } | null;
     const detail = Array.isArray(payload?.detail)
       ? payload.detail
           .map((item) => `${item.field}: ${item.message}`)
           .join(" · ")
-      : "";
-    if (response.status === 401 && !path.startsWith("/auth/"))
+      : typeof payload?.detail === "string" ? payload.detail : "";
+    if (typeof window !== "undefined" && response.status === 401 && !path.startsWith("/auth/"))
       window.dispatchEvent(new Event("green-session-expired"));
+    if (typeof window !== "undefined" && response.status === 403 && path.startsWith("/admin/"))
+      window.dispatchEvent(new Event("green-admin-forbidden"));
     throw new ApiError(
       detail || payload?.message || "요청을 처리하지 못했습니다.",
       response.status,

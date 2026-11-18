@@ -1,4 +1,4 @@
-import { apiRequest, jsonBody, withSessionLock } from "./client";
+import { apiRequest, jsonBody, sessionRequest, withSessionLock } from "./client";
 
 export type User = {
   user_id: number;
@@ -26,6 +26,15 @@ export const authApi = {
     ),
   logout: () =>
     withSessionLock(() => apiRequest("/auth/logout", { method: "POST" })),
+  withdraw: (reason: string) => {
+    const value = reason.trim();
+    if (!value || value.length > 255)
+      return Promise.reject(new Error("탈퇴 사유를 1~255자로 입력해주세요."));
+    return sessionRequest<{ message: string }>(
+      "/users/me/withdraw",
+      jsonBody("PATCH", { user_withdrawal_reason: value }),
+    );
+  },
   update: (nickname: string) =>
     apiRequest<User>(
       "/users/me",

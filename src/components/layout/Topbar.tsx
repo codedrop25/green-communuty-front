@@ -12,8 +12,9 @@ export function Topbar({
   onOpenMenu: () => void;
 }) {
   const { user } = useAuth();
+  const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
   const title =
-    pathname === "/community/write"
+    isAdmin ? (pathname === "/admin/reports" ? "신고 관리" : pathname === "/admin" ? "회원 관리" : "회원 상세") : pathname === "/community/write"
       ? "새 글 작성"
       : pathname === "/community/account"
         ? "내 정보"
@@ -40,12 +41,12 @@ export function Topbar({
         <span className="hidden sm:inline">Green Community</span>
       </Link>
       <p className="hidden text-[13px] text-fg-muted lg:block">
-        커뮤니티 <span className="mx-1">/</span>{" "}
+        {isAdmin ? "관리자" : "커뮤니티"} <span className="mx-1">/</span>{" "}
         <strong className="font-medium text-fg">{title}</strong>
       </p>
       <div className="ml-auto">
         {user ? (
-          pathname !== "/community/write" && (
+          isAdmin ? <Link href="/community/all" className="text-[13px] font-medium text-fg-secondary hover:text-fg">커뮤니티로 이동</Link> : pathname !== "/community/write" && (
             <Link
               href="/community/write"
               className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-hover"

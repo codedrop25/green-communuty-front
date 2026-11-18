@@ -7,6 +7,7 @@ import { authApi } from "@/lib/api/auth";
 import { errorMessage } from "@/lib/api/client";
 import { Button } from "@/components/common/Button";
 import { FieldLabel, Input } from "@/components/common/FormControls";
+import { WithdrawalForm } from "./WithdrawalForm";
 
 export function AccountForm() {
   const { user, reload } = useAuth();
@@ -65,6 +66,7 @@ export function AccountForm() {
             저장
           </Button>
         </form>
+          <WithdrawalForm disabled={pending} />
       </main>
     </RequireAuth>
   );

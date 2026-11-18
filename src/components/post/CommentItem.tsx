@@ -9,6 +9,7 @@ import { communityApi } from "@/lib/api/community";
 import { errorMessage } from "@/lib/api/client";
 import type { Comment } from "@/types";
 import { CommentForm } from "./CommentForm";
+import { ReportButton } from "./ReportButton";
 
 export function CommentItem({
   comment,
@@ -80,7 +81,7 @@ export function CommentItem({
               {comment.body}
             </p>
           )}
-          <div className="mt-1.5 flex gap-3 text-xs text-fg-muted">
+          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-fg-muted">
             {!isReply && (
               <button
                 type="button"
@@ -90,6 +91,7 @@ export function CommentItem({
                 답글
               </button>
             )}
+            {!own && user && <ReportButton target={{ type: "COMMENT", postId, commentId: comment.id }} compact label={isReply ? "답글 신고" : "댓글 신고"} />}
             {own && (
               <>
                 <button

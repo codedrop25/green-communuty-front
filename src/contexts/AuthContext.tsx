@@ -14,8 +14,10 @@ type AuthState = {
   user: User | null;
   loading: boolean;
   error: string;
+  withdrawalCompleted: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  withdraw: (reason: string) => Promise<void>;
   reload: () => Promise<void>;
 };
 const AuthContext = createContext<AuthState | null>(null);
@@ -25,6 +27,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [withdrawalCompleted, setWithdrawalCompleted] = useState(false);
   const reload = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -63,25 +66,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError("");
     };
     window.addEventListener("green-session-expired", expired);
+    const checkRole = () => { void reload(); };
+    window.addEventListener("green-admin-forbidden", checkRole);
     return () => {
       active = false;
       window.removeEventListener("green-session-expired", expired);
+      window.removeEventListener("green-admin-forbidden", checkRole);
     };
-  }, []);
+  }, [reload]);
   async function login(email: string, password: string) {
     await authApi.login(email, password);
     setUser(await authApi.me());
     setError("");
     setLoading(false);
+    setWithdrawalCompleted(false);
   }
   async function logout() {
     await authApi.logout();
     setUser(null);
     setError("");
   }
+  async function withdraw(reason: string) {
+    await authApi.withdraw(reason);
+    setWithdrawalCompleted(true);
+    setUser(null);
+    setError("");
+  }
   return (
     <AuthContext.Provider
-      value={{ user, loading, error, reload, login, logout }}
+      value={{ user, loading, error, withdrawalCompleted, reload, login, logout, withdraw }}
     >
       {children}
     </AuthContext.Provider>

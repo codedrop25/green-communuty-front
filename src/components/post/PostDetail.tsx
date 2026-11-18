@@ -115,6 +115,7 @@ export function PostDetail({
       {editing ? (
         <PostEditor
           post={post}
+          canUpload={isAuthor}
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
@@ -129,13 +130,14 @@ export function PostDetail({
       <PostImages
         postId={post.id}
         hasImages={!!post.hasImage}
-        canUpload={isAuthor}
+        canUpload={isAuthor && !editing}
         onUploaded={onRefresh}
       />
       <PostActions
         postId={post.id}
         initialLikeCount={post.likeCount ?? 0}
         initialLiked={!!post.isLiked}
+        canReport={!!user && !isAuthor}
       />
       <CommentSection postId={post.id} />
     </article>

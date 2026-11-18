@@ -6,7 +6,13 @@ const REFRESH_PATH = `${API_PATH}/auth`;
 
 const routes: [RegExp, string[]][] = [
   [/^auth\/(signup|login|refresh|logout|logout-all)$/, ["POST"]],
-  [/^users\/me$/, ["GET", "PATCH", "DELETE"]],
+  [/^users\/me$/, ["GET", "PATCH"]],
+  [/^users\/me\/withdraw$/, ["PATCH"]],
+  [/^admin\/users(?:\/\d+)?$/, ["GET"]],
+  [/^admin\/users\/\d+\/update$/, ["PATCH"]],
+  [/^reports$/, ["POST"]],
+  [/^admin\/reports$/, ["GET"]],
+  [/^admin\/reports\/\d+$/, ["PATCH"]],
   [/^menus(?:\/\d+)?$/, ["GET"]],
   [/^posts$/, ["GET", "POST"]],
   [/^posts\/\d+$/, ["GET", "PATCH"]],
@@ -86,7 +92,44 @@ export async function forwardBackend(request: NextRequest, segments: string[]) {
     const base = (
       process.env.BACKEND_API_URL ?? "http://127.0.0.1:8000/api/v1"
     ).replace(/\/$/, "");
-    const upstream = await fetch(`${base}/${path}${request.nextUrl.search}`, {
+    // Resolve the role on the server for every admin request. Never trust a
+    // browser-supplied role or the visibility of the admin navigation.
+    if (path.startsWith("admin/")) {
+      const identity = await fetch(`${base}/users/me`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!identity.ok) {
+        const status = [401, 403].includes(identity.status) ? identity.status : 502;
+        return NextResponse.json(
+          { message: status === 401 ? "로그인이 필요합니다." : "관리자 권한을 확인하지 못했습니다." },
+          { status, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      const user = await identity.json() as {
+        user_id?: number;
+        user_role?: string;
+        user_is_active?: boolean;
+      } | null;
+      if (user?.user_role !== "ADMIN" || user?.user_is_active !== true || !Number.isSafeInteger(user.user_id)) {
+        return NextResponse.json(
+          { message: "관리자 권한이 필요합니다." },
+          { status: 403, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      if (request.method === "PATCH" && /^admin\/users\/\d+\/update$/.test(path) && Number(path.split("/")[2]) === user.user_id) {
+        return NextResponse.json(
+          { message: "본인의 활성 상태는 변경할 수 없습니다." },
+          { status: 403, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    }
+    // The implemented reports API lives under /reports, not the /admin stubs.
+    // Keep its review operations behind this frontend's admin authorization.
+    const backendPath = path.startsWith("admin/reports") ? path.slice("admin/".length) : path;
+    const upstream = await fetch(`${base}/${backendPath}${request.nextUrl.search}`, {
       method: request.method,
       headers,
       body,
@@ -136,7 +179,7 @@ export async function forwardBackend(request: NextRequest, segments: string[]) {
     if (
       (upstream.ok && ["auth/logout", "auth/logout-all"].includes(path)) ||
       (path === "auth/refresh" && upstream.status === 401) ||
-      (path === "users/me" && request.method === "DELETE" && upstream.ok)
+      (path === "users/me/withdraw" && request.method === "PATCH" && upstream.ok)
     ) {
       response.cookies.set(ACCESS_COOKIE, "", { ...cookieOptions, maxAge: 0 });
       response.cookies.set("refresh_token", "", {
