@@ -1,14 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { Button } from "@/components/common/Button";
 import { FieldLabel, Input } from "@/components/common/FormControls";
-import { useAuth } from "@/contexts/AuthContext";
-import { authApi } from "@/lib/api/auth";
-import { errorMessage } from "@/lib/api/client";
-import { loginDestination } from "@/lib/utils/navigation";
+import { useAuthForm } from "@/hooks/useAuthForm";
 
 export function AuthForm({
   signup = false,
@@ -19,40 +14,9 @@ export function AuthForm({
   next?: string;
   withdrawn?: boolean;
 }) {
-  const { login, loading } = useAuth();
-  const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [passwordConfirmation, setPasswordConfirmation] = useState("");
-  const [nickname, setNickname] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [registered, setRegistered] = useState(false);
-  const destination = loginDestination(next);
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (pending || loading) return;
-    setPending(true);
-    setError("");
-    try {
-      if (new TextEncoder().encode(password).length > 72)
-        throw new Error("비밀번호는 UTF-8 기준 72바이트 이내로 입력해주세요.");
-      if (signup && !registered) {
-        if (nickname.trim().length < 2)
-          throw new Error("닉네임은 공백을 제외하고 2자 이상 입력해주세요.");
-        if (password !== passwordConfirmation)
-          throw new Error("비밀번호가 일치하지 않습니다.");
-        await authApi.signup(email.trim(), password, nickname.trim());
-        setRegistered(true);
-      }
-      await login(email.trim(), password);
-      router.replace(destination);
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally {
-      setPending(false);
-    }
-  }
+  const { loading, verification, password, setPassword, passwordConfirmation, setPasswordConfirmation,
+    nickname, setNickname, pending, error, registered, destination, submit } = useAuthForm(signup, next);
+  const { email, changeEmail: setEmail } = verification;
   return (
     <main className="mx-auto max-w-md px-6 py-16">
       <Link href="/community/all" className="font-semibold text-brand">
@@ -67,7 +31,7 @@ export function AuthForm({
       <form onSubmit={submit} className="mt-8 space-y-5">
         {withdrawn && (
           <p role="status" className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-fg-body">
-            회원탈퇴가 완료되었어요. 이용해주셔서 감사합니다.
+            탈퇴 신청이 접수되었어요. 30일의 유예 기간 후 탈퇴가 확정됩니다.
           </p>
         )}
         {signup && (
@@ -96,8 +60,34 @@ export function AuthForm({
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            disabled={pending || registered}
+            disabled={pending || registered || verification.pending}
           />
+          {signup && !registered && (
+            <div className="mt-3 space-y-3">
+              <Button type="button" variant="secondary" disabled={pending || verification.pending || verification.verified || !email.trim()}
+                onClick={() => {
+                  const input = document.getElementById("email") as HTMLInputElement | null;
+                  if (input?.reportValidity()) void verification.send();
+                }}>
+                {verification.verified ? "이메일 인증 완료" : verification.sent ? "인증번호 재발급" : "인증번호 발급"}
+              </Button>
+              {verification.sent && !verification.verified && (
+                <div>
+                  <FieldLabel htmlFor="email-code">인증번호</FieldLabel>
+                  <div className="mt-1.5 flex gap-2">
+                    <Input id="email-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                      placeholder="숫자 6자리" value={verification.code} disabled={pending || verification.pending}
+                      onChange={(event) => verification.setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+                    <Button type="button" className="shrink-0" disabled={pending || verification.pending || verification.code.length !== 6}
+                      onClick={() => void verification.verify()}>인증 확인</Button>
+                  </div>
+                </div>
+              )}
+              {verification.pending && <p role="status" className="text-xs text-fg-muted">인증 요청을 처리하고 있어요.</p>}
+              {verification.message && <p role="status" className="text-xs text-brand">{verification.message}</p>}
+              {verification.error && <p role="alert" className="text-xs text-danger">{verification.error}</p>}
+            </div>
+          )}
         </div>
         <div>
           <FieldLabel htmlFor="password">비밀번호</FieldLabel>
@@ -148,7 +138,7 @@ export function AuthForm({
           size="lg"
           className="w-full"
           loading={pending}
-          disabled={loading}
+          disabled={loading || verification.pending || (signup && !registered && !verification.verified)}
         >
           {signup && !registered ? "가입하고 시작하기" : "로그인"}
         </Button>

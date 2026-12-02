@@ -23,15 +23,15 @@ test("post and reply reports send target IDs without trusting a reported user ID
 test("report management uses only the guarded facade and normalizes UTC timestamps", async () => {
   mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
     if (init?.method === "PATCH") {
-      assert.equal(url, "/api/backend/admin/reports/17");
-      assert.deepEqual(JSON.parse(init.body as string), { report_status: "ACCEPTED", user_sanction_type: null, expires_at: null });
-      return new Response(null, { status: 204 });
+      assert.equal(url, "/api/backend/admin/reports/17/resolve");
+      assert.deepEqual(JSON.parse(init.body as string), { report_status: "ACCEPTED" });
+      return Response.json({ report_id: 17, report_status: "ACCEPTED" });
     }
     assert.equal(url, "/api/backend/admin/reports?page=2&size=20");
-    return Response.json({ items: [{ created_at: "2026-11-18T02:00:00" }], page: 2, size: 20, total: 21, total_pages: 2 });
+    return Response.json([{ created_at: "2026-11-18T02:00:00" }]);
   });
-  assert.equal((await reportsApi.pending(2)).items[0].created_at, "2026-11-18T02:00:00Z");
-  assert.equal(await reportsApi.process(17, "ACCEPTED"), undefined);
+  assert.equal((await reportsApi.list(2))[0].created_at, "2026-11-18T02:00:00Z");
+  assert.equal((await reportsApi.process(17, "ACCEPTED")).report_status, "ACCEPTED");
   assert.equal(reportCategoryLabel("OTHER"), "기타");
   assert.equal(reportCategoryLabel("NEW_CATEGORY"), "NEW_CATEGORY");
 });

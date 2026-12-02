@@ -6,13 +6,22 @@ const REFRESH_PATH = `${API_PATH}/auth`;
 
 const routes: [RegExp, string[]][] = [
   [/^auth\/(signup|login|refresh|logout|logout-all)$/, ["POST"]],
+  [/^auth\/email\/(send|verify)$/, ["POST"]],
   [/^users\/me$/, ["GET", "PATCH"]],
   [/^users\/me\/withdraw$/, ["PATCH"]],
   [/^admin\/users(?:\/\d+)?$/, ["GET"]],
   [/^admin\/users\/\d+\/update$/, ["PATCH"]],
   [/^reports$/, ["POST"]],
   [/^admin\/reports$/, ["GET"]],
-  [/^admin\/reports\/\d+$/, ["PATCH"]],
+  [/^admin\/reports\/\d+$/, ["GET"]],
+  [/^admin\/reports\/\d+\/resolve$/, ["PATCH"]],
+  [/^admin\/sanctions\/\d+$/, ["GET", "POST"]],
+  [/^admin\/sanctions\/\d+\/revoke$/, ["PATCH"]],
+  [/^admin\/posts$/, ["GET"]],
+  [/^admin\/posts\/\d+(?:\/notice)?$/, ["PATCH"]],
+  [/^admin\/notices$/, ["GET", "POST"]],
+  [/^admin\/notices\/\d+$/, ["PATCH"]],
+  [/^admin\/logs$/, ["GET"]],
   [/^menus(?:\/\d+)?$/, ["GET"]],
   [/^posts$/, ["GET", "POST"]],
   [/^posts\/\d+$/, ["GET", "PATCH"]],
@@ -58,7 +67,7 @@ export async function forwardBackend(request: NextRequest, segments: string[]) {
 
   const headers = new Headers();
   const accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
-  const publicPaths = ["auth/signup", "auth/login", "auth/refresh", "auth/logout"];
+  const publicPaths = ["auth/signup", "auth/login", "auth/refresh", "auth/logout", "auth/email/send", "auth/email/verify"];
   if (!accessToken && !publicPaths.includes(path)) {
     return NextResponse.json(
       { message: "로그인이 필요합니다." },
@@ -111,9 +120,9 @@ export async function forwardBackend(request: NextRequest, segments: string[]) {
       const user = await identity.json() as {
         user_id?: number;
         user_role?: string;
-        user_is_active?: boolean;
+        user_status?: number;
       } | null;
-      if (user?.user_role !== "ADMIN" || user?.user_is_active !== true || !Number.isSafeInteger(user.user_id)) {
+      if (user?.user_role !== "ADMIN" || ![0, 1, 2, 3].includes(user.user_status ?? -1) || !Number.isSafeInteger(user.user_id)) {
         return NextResponse.json(
           { message: "관리자 권한이 필요합니다." },
           { status: 403, headers: { "Cache-Control": "no-store" } },
@@ -126,10 +135,7 @@ export async function forwardBackend(request: NextRequest, segments: string[]) {
         );
       }
     }
-    // The implemented reports API lives under /reports, not the /admin stubs.
-    // Keep its review operations behind this frontend's admin authorization.
-    const backendPath = path.startsWith("admin/reports") ? path.slice("admin/".length) : path;
-    const upstream = await fetch(`${base}/${backendPath}${request.nextUrl.search}`, {
+    const upstream = await fetch(`${base}/${path}${request.nextUrl.search}`, {
       method: request.method,
       headers,
       body,

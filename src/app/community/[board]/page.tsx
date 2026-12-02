@@ -6,14 +6,16 @@ export default async function BoardPage({
   searchParams,
 }: {
   params: Promise<{ board: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; keyword?: string }>;
 }) {
   const { board } = await params;
   if (board !== "all") redirect("/community/all");
-  const requestedPage = Number((await searchParams).page ?? 1);
+  const query = await searchParams;
+  const keyword = typeof query.keyword === "string" ? query.keyword.trim().slice(0, 100) : "";
+  const requestedPage = Number(query.page ?? 1);
   const page =
     Number.isSafeInteger(requestedPage) && requestedPage > 0
       ? requestedPage
       : 1;
-  return <BoardFeed page={page} />;
+  return <BoardFeed page={page} keyword={keyword} />;
 }

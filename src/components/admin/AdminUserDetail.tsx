@@ -5,9 +5,10 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/common/Button";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { useAdminUser } from "@/hooks/useAdminUser";
-import { adminListHref } from "@/lib/api/admin";
+import { adminListHref, USER_STATUSES } from "@/lib/api/admin";
+import { AdminSanctions } from "./AdminSanctions";
 
-export function AdminUserDetail({ id, page, keyword }: { id: number; page: number; keyword: string }) {
+export function AdminUserDetail({ id, page, keyword, reportId }: { id: number; page: number; keyword: string; reportId?: number }) {
   const state = useAdminUser(id);
   const user = state.user;
   return (
@@ -37,8 +38,8 @@ export function AdminUserDetail({ id, page, keyword }: { id: number; page: numbe
                 </div>
               ))}
               <div className="grid gap-2 px-5 py-4 sm:grid-cols-[100px_minmax(0,1fr)] sm:gap-4">
-                <dt className="text-[13px] text-fg-muted">활성 상태</dt>
-                <dd><span className={`inline-flex rounded px-2 py-0.5 text-xs font-medium ${user.user_is_active ? "bg-brand-soft text-brand" : "bg-surface-muted text-fg-secondary"}`}>{user.user_is_active ? "활성" : "비활성"}</span></dd>
+                <dt className="text-[13px] text-fg-muted">이용 상태</dt>
+                <dd><span className="inline-flex rounded bg-surface-muted px-2 py-0.5 text-xs font-medium">{USER_STATUSES[user.user_status]}</span></dd>
               </div>
             </dl>
             <section className="mt-8 border-t border-border pt-6" aria-labelledby="member-status-title">
@@ -46,20 +47,21 @@ export function AdminUserDetail({ id, page, keyword }: { id: number; page: numbe
               <p className="mt-2 text-sm leading-6 text-fg-secondary">
                 {state.isSelf ? "본인의 활성 상태는 변경할 수 없어요."
                   : !state.canChange ? "탈퇴로 회원 정보가 삭제된 계정은 활성 상태를 변경할 수 없어요."
-                    : user.user_is_active ? "비활성화하면 해당 회원의 로그인과 서비스 이용이 제한됩니다."
+                    : user.user_status < 8 ? "이용을 중지하면 해당 회원의 로그인과 서비스 이용이 제한됩니다."
                       : "활성화하면 해당 회원이 다시 로그인하여 서비스를 이용할 수 있습니다."}
               </p>
               {state.error && <p role="alert" className="mt-4 text-sm text-danger">{state.error}</p>}
               {state.message && <p role="status" className="mt-4 text-sm text-brand">{state.message}</p>}
-              <Button className="mt-4" variant={user.user_is_active ? "danger" : "primary"}
+              <Button className="mt-4" variant={user.user_status < 8 ? "danger" : "primary"}
                 disabled={!state.canChange || state.pending} onClick={state.open}>
-                {user.user_is_active ? "비활성으로 변경" : "활성으로 변경"}
+                {user.user_status < 8 ? "이용 중지" : "활성으로 변경"}
               </Button>
             </section>
-            <ConfirmDialog open={state.targetStatus !== null} title={state.targetStatus ? "회원 이용을 다시 허용할까요?" : "회원 이용을 제한할까요?"}
-              description={`${user.user_nickname ?? "탈퇴한 회원"} (#${user.user_id}) 회원을 ${state.targetStatus ? "활성" : "비활성"} 상태로 변경합니다.`}
-              confirmLabel={state.targetStatus ? "활성으로 변경" : "비활성으로 변경"}
-              danger={!state.targetStatus} pending={state.pending} onClose={state.close} onConfirm={() => void state.confirm()} />
+            <ConfirmDialog open={state.targetStatus !== null} title={state.targetStatus === 1 ? "회원 이용을 다시 허용할까요?" : "회원 이용을 제한할까요?"}
+              description={`${user.user_nickname ?? "탈퇴한 회원"} (#${user.user_id}) 회원을 ${state.targetStatus === 1 ? "활성" : "이용 중지"} 상태로 변경합니다.`}
+              confirmLabel={state.targetStatus === 1 ? "활성으로 변경" : "이용 중지"}
+              danger={state.targetStatus === 8} pending={state.pending} onClose={state.close} onConfirm={() => void state.confirm()} />
+            <AdminSanctions key={`${id}:${reportId}`} userId={id} reportId={reportId} />
           </>
         )}
     </main>

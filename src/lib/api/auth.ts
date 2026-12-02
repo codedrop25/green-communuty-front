@@ -5,11 +5,15 @@ export type User = {
   user_email: string;
   user_nickname: string;
   user_role: "USER" | "ADMIN";
-  user_is_active: boolean;
+  user_status: number;
   user_created_at: string;
 };
 
 export const authApi = {
+  sendEmailCode: (email: string) =>
+    apiRequest<{ message: string }>("/auth/email/send", jsonBody("POST", { email: email.trim() })),
+  verifyEmailCode: (email: string, code: string) =>
+    apiRequest<{ message: string }>("/auth/email/verify", jsonBody("POST", { email: email.trim(), code })),
   me: () => apiRequest<User>("/users/me"),
   login: (email: string, password: string) =>
     withSessionLock(() =>

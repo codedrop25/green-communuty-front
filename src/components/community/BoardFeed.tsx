@@ -11,15 +11,17 @@ import { Pagination } from "@/components/common/Pagination";
 import { PostListSkeleton } from "@/components/common/Skeleton";
 import { PostList } from "@/components/post/PostList";
 import { RightRail } from "@/components/layout/RightRail";
+import Link from "next/link";
+import { Input } from "@/components/common/FormControls";
 
-export function BoardFeed({ page }: { page: number }) {
+export function BoardFeed({ page, keyword = "" }: { page: number; keyword?: string }) {
   const { user } = useAuth();
   const loader = useCallback(
-    (signal: AbortSignal) => communityApi.posts(page, signal),
-    [page],
+    (signal: AbortSignal) => communityApi.posts(page, signal, keyword),
+    [page, keyword],
   );
   const { data, error, loading, reload } = useResource(
-    `posts:${user?.user_id}:${page}`,
+    `posts:${user?.user_id}:${page}:${keyword}`,
     loader,
     !!user,
   );
@@ -29,6 +31,12 @@ export function BoardFeed({ page }: { page: number }) {
         <main className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">전체 게시글</h1>
           <p className="mt-1 text-fg-muted">이웃과 나누는 일상의 이야기</p>
+          <form action="/community/all" role="search" className="mt-5 flex gap-2">
+            <Input key={keyword} name="keyword" aria-label="게시글 제목 및 내용 검색" placeholder="제목과 내용 검색" defaultValue={keyword} maxLength={100} />
+            <Button type="submit" className="shrink-0">검색</Button>
+            {keyword && <Link href="/community/all" className="shrink-0 self-center text-sm underline">초기화</Link>}
+          </form>
+          {keyword && <p className="mt-3 text-sm text-fg-muted">“{keyword}” 검색 결과</p>}
           <div className="mt-6 flex items-center justify-between text-sm">
             <span className="font-medium">최신순</span>
             {data && (
@@ -52,7 +60,7 @@ export function BoardFeed({ page }: { page: number }) {
                 {data.items.length || data.notices.length ? (
                   <PostList posts={data.items} notices={data.notices} />
                 ) : (
-                  <EmptyState />
+                  keyword ? <p className="py-12 text-center text-fg-muted">검색 결과가 없어요. 다른 검색어로 시도해주세요.</p> : <EmptyState />
                 )}
                 <Pagination
                   page={data.page}
@@ -60,7 +68,7 @@ export function BoardFeed({ page }: { page: number }) {
                   currentCount={data.items.length}
                   totalCount={data.total}
                   totalPages={data.total_pages}
-                  href="/community/all"
+                  href={keyword ? `/community/all?${new URLSearchParams({ keyword })}` : "/community/all"}
                 />
               </>
             )

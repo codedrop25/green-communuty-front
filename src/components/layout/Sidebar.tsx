@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Flag, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { FileText, Flag, History, LogOut, Megaphone, Settings, ShieldCheck } from "lucide-react";
 import { Avatar } from "@/components/common/Avatar";
 import { BoardNav } from "@/components/community/BoardNav";
 import { useAuth } from "@/contexts/AuthContext";
@@ -55,7 +55,7 @@ export function Sidebar({
         className="mt-6 flex-1 space-y-5 overflow-y-auto px-3"
       >
         <BoardNav pathname={pathname} onNavigate={onNavigate} />
-        {user?.user_role === "ADMIN" && user.user_is_active && (
+        {user?.user_role === "ADMIN" && [0, 1, 2, 3].includes(user.user_status) && (
           <div>
             <p className="mb-2 px-2.5 text-xs font-medium text-fg-muted">관리자</p>
             <Link href="/admin" onClick={onNavigate} aria-current={pathname === "/admin" || pathname.startsWith("/admin/users/") ? "page" : undefined}
@@ -63,11 +63,22 @@ export function Sidebar({
                 pathname === "/admin" || pathname.startsWith("/admin/users/") ? "bg-surface font-medium text-fg shadow-sm ring-1 ring-border" : "text-fg-secondary hover:bg-surface-muted")}>
               <ShieldCheck aria-hidden="true" className="size-4" />회원 관리
             </Link>
-            <Link href="/admin/reports" onClick={onNavigate} aria-current={pathname === "/admin/reports" ? "page" : undefined}
+            <Link href="/admin/reports" onClick={onNavigate} aria-current={pathname.startsWith("/admin/reports") ? "page" : undefined}
               className={cn("mt-1 flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
-                pathname === "/admin/reports" ? "bg-surface font-medium text-fg shadow-sm ring-1 ring-border" : "text-fg-secondary hover:bg-surface-muted")}>
+                pathname.startsWith("/admin/reports") ? "bg-surface font-medium text-fg shadow-sm ring-1 ring-border" : "text-fg-secondary hover:bg-surface-muted")}>
               <Flag aria-hidden="true" className="size-4" />신고 관리
             </Link>
+            {[
+              { href: "/admin/posts", label: "게시글 관리", icon: FileText },
+              { href: "/admin/notices", label: "공지 관리", icon: Megaphone },
+              { href: "/admin/logs", label: "활동 로그", icon: History },
+            ].map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} onClick={onNavigate} aria-current={pathname === href ? "page" : undefined}
+                className={cn("mt-1 flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                  pathname === href ? "bg-surface font-medium text-fg shadow-sm ring-1 ring-border" : "text-fg-secondary hover:bg-surface-muted")}>
+                <Icon aria-hidden="true" className="size-4" />{label}
+              </Link>
+            ))}
           </div>
         )}
       </nav>

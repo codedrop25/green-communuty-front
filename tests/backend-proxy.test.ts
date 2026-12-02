@@ -5,6 +5,54 @@ import { forwardBackend } from "../src/lib/server/backend-proxy";
 
 afterEach(() => mock.restoreAll());
 
+const newAdminRoutes = [
+  ["admin/reports/7", "GET"], ["admin/reports/7/resolve", "PATCH"],
+  ["admin/sanctions/42", "GET"], ["admin/sanctions/42", "POST"],
+  ["admin/sanctions/3/revoke", "PATCH"], ["admin/posts", "GET"],
+  ["admin/posts/9", "PATCH"], ["admin/posts/9/notice", "PATCH"],
+  ["admin/notices", "GET"], ["admin/notices", "POST"],
+  ["admin/notices/9", "PATCH"], ["admin/logs", "GET"],
+] as const;
+
+test("all new admin routes keep server role checks and exact backend paths", async () => {
+  let role = "USER";
+  const calls: string[] = [];
+  mock.method(globalThis, "fetch", async (url: unknown) => {
+    const path = new URL(String(url)).pathname;
+    calls.push(path);
+    return Response.json(path.endsWith("/users/me") ? { user_id: 1, user_role: role, user_status: 1 } : []);
+  });
+  for (const [path, method] of newAdminRoutes) {
+    const before = calls.length;
+    assert.equal((await forwardBackend(request(path, method), path.split("/"))).status, 401);
+    assert.equal(calls.length, before);
+    role = "USER";
+    assert.equal((await forwardBackend(request(path, method, "green_access=member"), path.split("/"))).status, 403);
+    assert.equal(calls.length, before + 1);
+    role = "ADMIN";
+    assert.equal((await forwardBackend(request(path, method, "green_access=admin"), path.split("/"))).status, 200);
+    assert.equal(calls.at(-1), `/api/v1/${path}`);
+    if (method !== "GET") {
+      const crossSite = request(path, method, "green_access=admin", {});
+      crossSite.headers.set("origin", "https://other.example.com");
+      const count = calls.length;
+      assert.equal((await forwardBackend(crossSite, path.split("/"))).status, 403);
+      assert.equal(calls.length, count);
+    }
+  }
+});
+
+test("email code endpoints work before login and still reject cross-site mutations", async () => {
+  const upstream = mock.method(globalThis, "fetch", async () => Response.json({ message: "완료" }));
+  for (const path of ["auth/email/send", "auth/email/verify"]) {
+    assert.equal((await forwardBackend(request(path, "POST", "", { email: "member@example.com" }), path.split("/"))).status, 200);
+    const crossSite = request(path, "POST", "", {});
+    crossSite.headers.set("origin", "https://other.example.com");
+    assert.equal((await forwardBackend(crossSite, path.split("/"))).status, 403);
+  }
+  assert.equal(upstream.mock.callCount(), 2);
+});
+
 function request(path: string, method = "GET", cookie = "", body?: object) {
   return new NextRequest(`http://localhost:3000/api/backend/${path}`, {
     method,
@@ -86,14 +134,14 @@ test("cross-site mutations and upstream redirects never reach the browser's back
 test("admin APIs reject anonymous, regular and inactive users before requesting member data", async () => {
   const upstream = mock.method(globalThis, "fetch", async (url: unknown) => {
     assert.ok(String(url).endsWith("/users/me"));
-    return Response.json({ user_id: 1, user_role: "USER", user_is_active: true });
+    return Response.json({ user_id: 1, user_role: "USER", user_status: 1 });
   });
   assert.equal((await forwardBackend(request("admin/users"), ["admin", "users"])).status, 401);
   assert.equal(upstream.mock.callCount(), 0);
   assert.equal((await forwardBackend(request("admin/users", "GET", "green_access=member"), ["admin", "users"])).status, 403);
   assert.equal(upstream.mock.callCount(), 1);
   mock.restoreAll();
-  mock.method(globalThis, "fetch", async () => Response.json({ user_role: "ADMIN", user_is_active: false }));
+  mock.method(globalThis, "fetch", async () => Response.json({ user_role: "ADMIN", user_status: 8 }));
   assert.equal((await forwardBackend(request("admin/users", "GET", "green_access=inactive"), ["admin", "users"])).status, 403);
 });
 
@@ -102,10 +150,10 @@ test("admin requests verify the current role and preserve query, method and payl
   mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
     calls.push(String(url));
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer admin");
-    if (String(url).endsWith("/users/me")) return Response.json({ user_id: 1, user_role: "ADMIN", user_is_active: true });
+    if (String(url).endsWith("/users/me")) return Response.json({ user_id: 1, user_role: "ADMIN", user_status: 1 });
     if (init?.method === "PATCH") {
-      assert.deepEqual(JSON.parse(new TextDecoder().decode(init.body as ArrayBuffer)), { user_is_active: false });
-      return Response.json({ user_id: 42, user_is_active: false });
+      assert.deepEqual(JSON.parse(new TextDecoder().decode(init.body as ArrayBuffer)), { user_status: 8 });
+      return Response.json({ user_id: 42, user_status: 8 });
     }
     assert.ok(String(url).endsWith("/admin/users?page=2&keyword=green"));
     return Response.json({ items: [], total: 0 });
@@ -113,7 +161,7 @@ test("admin requests verify the current role and preserve query, method and payl
   const list = await forwardBackend(request("admin/users?page=2&keyword=green", "GET", "green_access=admin"), ["admin", "users"]);
   assert.equal(list.status, 200);
   assert.equal(list.headers.get("cache-control"), "no-store");
-  const update = await forwardBackend(request("admin/users/42/update", "PATCH", "green_access=admin", { user_is_active: false }), ["admin", "users", "42", "update"]);
+  const update = await forwardBackend(request("admin/users/42/update", "PATCH", "green_access=admin", { user_status: 8 }), ["admin", "users", "42", "update"]);
   assert.equal(update.status, 200);
   assert.equal(calls.filter((url) => url.endsWith("/users/me")).length, 2);
 });
@@ -124,7 +172,7 @@ test("admin role lookup failures fail closed, and backend errors are not hidden"
   assert.equal(upstream.mock.callCount(), 1);
   mock.restoreAll();
   mock.method(globalThis, "fetch", async (url: unknown) => String(url).endsWith("/users/me")
-    ? Response.json({ user_id: 1, user_role: "ADMIN", user_is_active: true })
+    ? Response.json({ user_id: 1, user_role: "ADMIN", user_status: 1 })
     : new Response("Internal Server Error", { status: 500 }));
   const response = await forwardBackend(request("admin/users", "GET", "green_access=admin"), ["admin", "users"]);
   assert.equal(response.status, 500);
@@ -132,9 +180,9 @@ test("admin role lookup failures fail closed, and backend errors are not hidden"
 });
 
 test("self status changes and unimplemented admin routes are rejected", async () => {
-  const upstream = mock.method(globalThis, "fetch", async () => Response.json({ user_id: 1, user_role: "ADMIN", user_is_active: true }));
-  assert.equal((await forwardBackend(request("admin/users/1/update", "PATCH", "green_access=admin", { user_is_active: false }), ["admin", "users", "1", "update"])).status, 403);
-  for (const path of ["admin/sanctions", "admin/logs", "admin/users/1/delete"]) {
+  const upstream = mock.method(globalThis, "fetch", async () => Response.json({ user_id: 1, user_role: "ADMIN", user_status: 1 }));
+  assert.equal((await forwardBackend(request("admin/users/1/update", "PATCH", "green_access=admin", { user_status: 8 }), ["admin", "users", "1", "update"])).status, 403);
+  for (const path of ["admin/sanctions", "admin/logs/1", "admin/users/1/delete"]) {
     assert.equal((await forwardBackend(request(path, "GET", "green_access=admin"), path.split("/"))).status, 404);
   }
   assert.equal(upstream.mock.callCount(), 1);
@@ -173,8 +221,8 @@ test("new mutations require same-origin and the removed DELETE endpoint stays cl
 });
 
 test("report read and processing require an active admin, with no unguarded aliases", async () => {
-  const upstream = mock.method(globalThis, "fetch", async () => Response.json({ user_id: 1, user_role: "USER", user_is_active: true }));
-  for (const [path, method] of [["admin/reports", "GET"], ["admin/reports/1", "PATCH"]]) {
+  const upstream = mock.method(globalThis, "fetch", async () => Response.json({ user_id: 1, user_role: "USER", user_status: 1 }));
+  for (const [path, method] of [["admin/reports", "GET"], ["admin/reports/1/resolve", "PATCH"]]) {
     assert.equal((await forwardBackend(request(path, method), path.split("/"))).status, 401);
     assert.equal((await forwardBackend(request(path, method, "green_access=member"), path.split("/"))).status, 403);
   }
@@ -185,22 +233,22 @@ test("report read and processing require an active admin, with no unguarded alia
   assert.equal(upstream.mock.callCount(), 2);
 });
 
-test("guarded reports map to existing backend routes, including report ID equal to admin ID", async () => {
+test("guarded reports use the admin backend routes, including report ID equal to admin ID", async () => {
   const calls: string[] = [];
   mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
     calls.push(String(url));
-    if (String(url).endsWith("/users/me")) return Response.json({ user_id: 1, user_role: "ADMIN", user_is_active: true });
-    assert.ok(!String(url).includes("/admin/reports"));
+    if (String(url).endsWith("/users/me")) return Response.json({ user_id: 1, user_role: "ADMIN", user_status: 1 });
+    assert.ok(String(url).includes("/admin/reports"));
     if (init?.method === "PATCH") {
-      assert.ok(String(url).endsWith("/reports/1"));
-      assert.deepEqual(JSON.parse(new TextDecoder().decode(init.body as ArrayBuffer)), { report_status: "REJECTED", user_sanction_type: null, expires_at: null });
+      assert.ok(String(url).endsWith("/admin/reports/1/resolve"));
+      assert.deepEqual(JSON.parse(new TextDecoder().decode(init.body as ArrayBuffer)), { report_status: "REJECTED" });
       return new Response(null, { status: 204 });
     }
-    assert.ok(String(url).endsWith("/reports?page=2&size=20"));
+    assert.ok(String(url).endsWith("/admin/reports?page=2&size=20"));
     return Response.json({ items: [], page: 2 });
   });
   assert.equal((await forwardBackend(request("admin/reports?page=2&size=20", "GET", "green_access=admin"), ["admin", "reports"])).status, 200);
-  assert.equal((await forwardBackend(request("admin/reports/1", "PATCH", "green_access=admin", { report_status: "REJECTED", user_sanction_type: null, expires_at: null }), ["admin", "reports", "1"])).status, 204);
+  assert.equal((await forwardBackend(request("admin/reports/1/resolve", "PATCH", "green_access=admin", { report_status: "REJECTED" }), ["admin", "reports", "1", "resolve"])).status, 204);
   assert.equal(calls.length, 4);
 });
 

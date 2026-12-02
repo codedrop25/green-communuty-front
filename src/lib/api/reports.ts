@@ -1,5 +1,6 @@
 import { apiRequest, jsonBody } from "./client";
-import type { Page } from "./community";
+import { utcDate } from "@/lib/utils/format";
+import { ADMIN_PAGE_SIZE } from "./admin";
 
 export const REPORT_CATEGORIES = {
   SPAM: "광고·도배",
@@ -28,6 +29,12 @@ export type ReportSummary = {
   created_at: string;
 };
 
+export type AdminReport = ReportSummary & {
+  post_title: string | null; post_content: string | null; comment_content: string | null;
+  reviewer_user_id: number | null; processed_at: string | null;
+};
+export const REPORT_STATUSES = { PENDING: "대기 중", ACCEPTED: "승인", REJECTED: "반려" } as const;
+
 export function reportCategoryLabel(category: string) {
   return Object.hasOwn(REPORT_CATEGORIES, category)
     ? REPORT_CATEGORIES[category as ReportCategory]
@@ -44,21 +51,13 @@ export const reportsApi = {
       report_reason: reason.trim() || null,
     }));
   },
-  async pending(page: number, signal?: AbortSignal) {
-    const result = await apiRequest<Page<ReportSummary>>(`/admin/reports?page=${page}&size=20`, { signal });
-    return {
-      ...result,
-      items: result.items.map((report) => ({
-        ...report,
-        created_at: /(?:Z|[+-]\d{2}:\d{2})$/i.test(report.created_at)
-          ? report.created_at : `${report.created_at}Z`,
-      })),
-    };
+  async list(page: number, signal?: AbortSignal) {
+    const result = await apiRequest<AdminReport[]>(`/admin/reports?page=${page}&size=${ADMIN_PAGE_SIZE}`, { signal });
+    return result.map((report) => ({ ...report, created_at: utcDate(report.created_at) }));
   },
+  detail: (id: number, signal?: AbortSignal) => apiRequest<AdminReport>(`/admin/reports/${id}`, { signal }),
   process: (id: number, decision: ReportDecision) =>
-    apiRequest<void>(`/admin/reports/${id}`, jsonBody("PATCH", {
+    apiRequest<AdminReport>(`/admin/reports/${id}/resolve`, jsonBody("PATCH", {
       report_status: decision,
-      user_sanction_type: null,
-      expires_at: null,
     })),
 };

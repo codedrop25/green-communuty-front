@@ -8,7 +8,7 @@ export function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   return (
     <RequireAuth>
-      {user?.user_role === "ADMIN" && user.user_is_active ? children : (
+      {user?.user_role === "ADMIN" && [0, 1, 2, 3].includes(user.user_status) ? children : (
         <main className="mx-auto max-w-lg px-6 py-16 text-center">
           <h1 className="text-xl font-semibold">관리자 권한이 필요해요</h1>
           <p className="mt-3 text-sm text-fg-muted">이 페이지는 관리자만 이용할 수 있어요.</p>

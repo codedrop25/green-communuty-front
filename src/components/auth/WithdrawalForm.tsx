@@ -12,6 +12,7 @@ export function WithdrawalForm({ disabled = false }: { disabled?: boolean }) {
       <h2 id="withdrawal-title" className="text-base font-semibold">회원탈퇴</h2>
       <p className="mt-2 text-sm leading-6 text-fg-secondary">
         탈퇴하면 이 계정으로 로그인할 수 없으며, 모든 기기에서 로그아웃됩니다.
+        30일의 유예 기간 후 탈퇴가 확정됩니다.
         작성한 게시글과 댓글은 자동으로 삭제되지 않으니 탈퇴 전에 확인해주세요.
       </p>
       <form className="mt-5 space-y-4" onSubmit={(event) => { event.preventDefault(); withdrawal.open(); }}>
@@ -32,7 +33,7 @@ export function WithdrawalForm({ disabled = false }: { disabled?: boolean }) {
         <Button type="submit" variant="danger" disabled={disabled || !withdrawal.valid || withdrawal.pending}>회원탈퇴</Button>
       </form>
       <ConfirmDialog open={withdrawal.confirming} title="정말 탈퇴하시겠어요?"
-        description="탈퇴한 계정은 복구할 수 없어요. 입력한 사유와 함께 회원탈퇴를 진행합니다."
+        description="탈퇴 신청 시 모든 기기에서 로그아웃되며, 30일의 유예 기간 후 탈퇴가 확정됩니다."
         confirmLabel="탈퇴하기" pending={withdrawal.pending} error={withdrawal.error}
         onClose={withdrawal.close} onConfirm={() => void withdrawal.submit()} />
     </section>

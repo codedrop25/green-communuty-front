@@ -1,5 +1,6 @@
 import { apiRequest, jsonBody } from "./client";
 import type { PostSummary, PostDetailData, Comment } from "@/types";
+import { utcDate } from "@/lib/utils/format";
 
 export type Page<T> = {
   items: T[];
@@ -36,9 +37,6 @@ export type PostImage = {
 };
 export type Menu = { menu_id: number; menu_name: string; children: Menu[] };
 
-// MySQL timestamps are UTC but the current API serializes them without an offset.
-const utcDate = (value: string) =>
-  /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
 const postFromDto = (post: PostDto): PostSummary => ({
   id: post.post_id,
   title: post.post_title,
@@ -63,9 +61,11 @@ const commentFromDto = (comment: CommentDto): Comment => ({
 });
 
 export const communityApi = {
-  async posts(page: number, signal?: AbortSignal) {
+  async posts(page: number, signal?: AbortSignal, keyword = "") {
+    const params = new URLSearchParams({ page: String(page), size: "20" });
+    if (keyword.trim()) params.set("keyword", keyword.trim());
     const result = await apiRequest<Page<PostDto> & { notices: PostDto[] }>(
-      `/posts?page=${page}&size=20`,
+      `/posts?${params}`,
       { signal },
     );
     return {

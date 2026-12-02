@@ -23,14 +23,14 @@ test("admin search encodes keywords and preserves search when returning to a pag
   assert.equal(href.searchParams.get("page"), "2");
 });
 
-test("status update sends an explicit boolean to the implemented backend route", async () => {
+test("status update sends a numeric status to the implemented backend route", async () => {
   mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
     assert.equal(url, "/api/backend/admin/users/42/update");
     assert.equal(init?.method, "PATCH");
-    assert.deepEqual(JSON.parse(String(init?.body)), { user_is_active: false });
-    return Response.json({ user_id: 42, user_is_active: false });
+    assert.deepEqual(JSON.parse(String(init?.body)), { user_status: 8 });
+    return Response.json({ user_id: 42, user_status: 8 });
   });
-  assert.equal((await adminApi.updateStatus(42, false)).user_is_active, false);
+  assert.equal((await adminApi.updateStatus(42, 8)).user_status, 8);
 });
 
 test("admin permission and backend response errors remain visible", async () => {
@@ -43,10 +43,10 @@ test("admin permission and backend response errors remain visible", async () => 
 });
 
 test("self and withdrawn accounts do not offer status changes", () => {
-  const member = { user_id: 42, user_email: "member@example.test", user_nickname: "초록", user_is_active: true, user_role: "USER" as const };
+  const member = { user_id: 42, user_email: "member@example.test", user_nickname: "초록", user_status: 1 as const, user_role: "USER" as const };
   assert.equal(canChangeUserStatus(member, 1), true);
   assert.equal(canChangeUserStatus(member, 42), false);
-  assert.equal(canChangeUserStatus({ ...member, user_email: null, user_nickname: null, user_is_active: false }, 1), false);
+  assert.equal(canChangeUserStatus({ ...member, user_email: null, user_nickname: null, user_status: 8 }, 1), false);
 });
 
 test("login can return to admin routes without permitting external redirects", () => {

@@ -4,6 +4,11 @@ import Link from "next/link";
 import { Menu, PenLine } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
+const adminTitles: Record<string, string> = {
+  "/admin": "회원 관리", "/admin/reports": "신고 관리", "/admin/posts": "게시글 관리",
+  "/admin/notices": "공지 관리", "/admin/logs": "활동 로그",
+};
+
 export function Topbar({
   pathname,
   onOpenMenu,
@@ -14,7 +19,7 @@ export function Topbar({
   const { user } = useAuth();
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
   const title =
-    isAdmin ? (pathname === "/admin/reports" ? "신고 관리" : pathname === "/admin" ? "회원 관리" : "회원 상세") : pathname === "/community/write"
+    isAdmin ? (adminTitles[pathname] ?? (pathname.startsWith("/admin/reports/") ? "신고 상세" : "회원 상세")) : pathname === "/community/write"
       ? "새 글 작성"
       : pathname === "/community/account"
         ? "내 정보"
